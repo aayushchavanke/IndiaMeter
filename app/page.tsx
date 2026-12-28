@@ -98,8 +98,8 @@ export default function Home() {
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-forest text-white"><Globe2 size={21} /></div>
             <div><div className="text-lg font-black tracking-tight">India<span className="text-forest">Meter</span></div><div className="text-[9px] font-semibold uppercase tracking-[.18em] text-muted">The India Development Observatory</div></div>
           </a>
-          <nav className="hidden items-center gap-7 text-sm font-semibold text-slate-600 lg:flex">
-            <a className="text-forest" href="#overview">Overview</a><a className="hover:text-forest" href="#domains">Domains</a><a className="hover:text-forest" href="#explore">Explore India</a><a className="hover:text-forest" href="#evidence">Sources & methods</a>
+          <nav className="hidden items-center gap-5 text-sm font-semibold text-slate-600 lg:flex">
+            <a className="text-forest" href="#overview">Overview</a><a className="hover:text-forest" href="#domains">Domains</a><a className="hover:text-forest" href="/explore">Explore</a><a className="hover:text-forest" href="/map">Map</a><a className="hover:text-forest" href="/methodology">Research</a><a className="hover:text-forest" href="/ask">Ask</a>
           </nav>
           <div className="hidden items-center gap-2 lg:flex"><button className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50">API <ExternalLink size={13} className="ml-1 inline" /></button><button className="rounded-lg bg-ink px-4 py-2.5 text-sm font-semibold text-white hover:bg-forest">Explore data <ArrowRight size={15} className="ml-1 inline" /></button></div>
           <button aria-label="Toggle menu" className="rounded-lg p-2 hover:bg-slate-100 lg:hidden" onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? <X /> : <Menu />}</button>
