@@ -26,6 +26,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Validate Python syntax
+        run: python -m compileall -q backend
+
       - name: Fetch World Bank WDI India series
         run: python backend/connectors/world_bank_wdi.py --start 2000
 
