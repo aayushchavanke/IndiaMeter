@@ -38,3 +38,22 @@ The generated manifest records the boundary source, vintage, licence and source 
 - All new observations enter as drafts.
 - Human review checks source rights, definitions, unit, denominator, geography code, period and uncertainty before publication.
 - National values must never be copied into state/district rows.
+
+
+## 4. Our World in Data Grapher (no API key)
+
+```bash
+python backend/connectors/owid_grapher.py life-expectancy --indicator-code LIFE_EXP --value-column "Life expectancy - Sex: all - Age: 0" --unit years
+```
+
+The exact column name depends on the chart; the connector prints available columns if the requested one is absent. It preserves the chart CSV and metadata, filters the India ISO-3 code, and writes a normalized draft CSV. Check the underlying provider's licence in the metadata before publishing.
+
+## 5. OpenAQ v3 (API key required)
+
+Register for a free API key at https://explore.openaq.org/, put it in `backend/.env` as `OPENAQ_API_KEY`, then run:
+
+```bash
+python backend/connectors/openaq_v3.py --max-pages 3 --max-locations 100
+```
+
+This saves PM2.5 location and latest sensor data as raw snapshots. It intentionally does not create district observations: monitor readings are station-level, network coverage is incomplete, and any district aggregation needs an explicit spatial/temporal methodology.
