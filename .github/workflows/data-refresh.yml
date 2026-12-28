@@ -18,6 +18,11 @@ on:
         required: false
         default: false
         type: boolean
+      sync_ogd_catalogue:
+        description: Synchronize and rank the data.gov.in master resource catalogue
+        required: false
+        default: true
+        type: boolean
   schedule:
     - cron: "17 3 5 * *"
 
@@ -39,11 +44,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install connector runtime dependency
-        run: python -m pip install python-dotenv==1.0.1
+      - name: Install connector dependencies
+        run: python -m pip install -r backend/requirements.txt
 
       - name: Validate Python syntax
         run: python -m compileall -q backend
+
+      - name: Synchronize OGD catalogue and create IndiaMeter shortlist
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_ogd_catalogue && env.DATA_GOV_IN_API_KEY != '' }}
+        run: python backend/catalogue/discover_ogd.py --sync --njobs 4 --top 1500
 
       - name: Fetch World Bank WDI India series
         run: python backend/connectors/world_bank_wdi.py --start 2000
@@ -65,6 +74,7 @@ jobs:
         with:
           name: indiameter-open-data-${{ github.run_id }}
           path: |
+            data/catalogue/
             data/raw/world_bank/
             data/raw/data_gov_in/
             data/raw/openaq/
