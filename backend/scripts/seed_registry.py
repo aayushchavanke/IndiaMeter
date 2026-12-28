@@ -6,7 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import select
 from app.main import SessionLocal, Indicator, Source
 
-ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve()
+ROOT = next((p for p in [HERE.parents[2], HERE.parents[1]] if (p / "config").exists()), HERE.parents[2])
 db = SessionLocal()
 try:
     registry = json.loads((ROOT / "config/indicators.json").read_text())
