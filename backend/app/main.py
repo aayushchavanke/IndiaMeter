@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import csv
+import io
+import os
+from datetime import datetime, date
+from typing import Optional
+
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Header, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from sqlalchemy import (
+    create_engine, String, Float, Date, DateTime, ForeignKey, JSON,
+    UniqueConstraint, select, func
+)
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./indiameter.db")
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
+
+class Base(DeclarativeBase):
+    pass
+
+class Geography(Base):
+    __tablename__ = "geographies"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), index=True)
+    level: Mapped[str] = mapped_column(String(30), index=True)
+    parent_code: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    valid_from: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    valid_to: Mapped[Optional[date]] = mapped_column(Date, nullable=True)
+    boundary_version: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    geometry: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+class Source(Base):
+    __tablename__ = "sources"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    publisher: Mapped[str] = mapped_column(String(200))
+    name: Mapped[str] = mapped_column(String(250))
+    url: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    licence: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    cadence: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+
+class Indicator(Base):
+    __tablename__ = "indicators"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    version: Mapped[str] = mapped_column(String(30), default="1.0")
+    domain: Mapped[str] = mapped_column(String(100), index=True)
+    name: Mapped[str] = mapped_column(String(250))
+    definition: Mapped[str] = mapped_column(String(3000))
+    unit: Mapped[str] = mapped_column(String(100))
+    polarity: Mapped[str] = mapped_column(String(30), default="neutral")
+    population_universe: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    methodology_url: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+
+class Observation(Base):
+    __tablename__ = "observations"
+    __table_args__ = (UniqueConstraint("indicator_code", "geography_code", "period", "source_code", name="uq_observation_natural_key"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    indicator_code: Mapped[str] = mapped_column(ForeignKey("indicators.code"), index=True)
+    geography_code: Mapped[str] = mapped_column(ForeignKey("geographies.code"), index=True)
+    source_code: Mapped[str] = mapped_column(ForeignKey("sources.code"), index=True)
+    period: Mapped[str] = mapped_column(String(80), index=True)
+    value: Mapped[float] = mapped_column(Float)
+    numerator: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    denominator: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    estimate_type: Mapped[str] = mapped_column(String(30), default="observed")
+    status: Mapped[str] = mapped_column(String(30), default="published", index=True)
+    uncertainty: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+    caveats: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+Base.metadata.create_all(engine)
+
+app = FastAPI(
+    title="IndiaMeter API",
+    version="0.2.0",
+    description="Evidence-first API for India's development indicators. Published observations must be source-backed."
+)
+origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if x.strip()]
+app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+def get_db():
+    db = SessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+def row_dict(row: Observation, db: Session):
+    ind = db.scalar(select(Indicator).where(Indicator.code == row.indicator_code))
+    geo = db.scalar(select(Geography).where(Geography.code == row.geography_code))
+    src = db.scalar(select(Source).where(Source.code == row.source_code))
+    return {
+        "id": row.id, "indicator": {"code": ind.code, "name": ind.name, "domain": ind.domain, "unit": ind.unit},
+        "geography": {"code": geo.code, "name": geo.name, "level": geo.level},
+        "source": {"code": src.code, "publisher": src.publisher, "name": src.name, "url": src.url},
+        "period": row.period, "value": row.value, "estimate_type": row.estimate_type,
+        "status": row.status, "uncertainty": row.uncertainty, "caveats": row.caveats,
+    }
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "indiameter-api", "version": app.version}
+
+@app.get("/v1/geographies")
+def geographies(level: Optional[str] = None, parent_code: Optional[str] = None, q: Optional[str] = None, db: Session = Depends(get_db)):
+    stmt = select(Geography)
+    if level: stmt = stmt.where(Geography.level == level)
+    if parent_code: stmt = stmt.where(Geography.parent_code == parent_code)
+    if q: stmt = stmt.where(Geography.name.ilike(f"%{q}%"))
+    rows = db.scalars(stmt.order_by(Geography.name).limit(500)).all()
+    return [{"code":x.code,"name":x.name,"level":x.level,"parent_code":x.parent_code,"boundary_version":x.boundary_version} for x in rows]
+
+@app.get("/v1/geographies/geojson")
+def geography_geojson(level: str = "district", db: Session = Depends(get_db)):
+    rows = db.scalars(select(Geography).where(Geography.level == level, Geography.geometry.is_not(None))).all()
+    features = [{"type":"Feature","id":g.code,"geometry":g.geometry,"properties":{"code":g.code,"name":g.name,"level":g.level}} for g in rows]
+    return {"type":"FeatureCollection","features":features}
+
+@app.get("/v1/indicators")
+def indicators(domain: Optional[str] = None, q: Optional[str] = None, db: Session = Depends(get_db)):
+    stmt = select(Indicator)
+    if domain: stmt = stmt.where(Indicator.domain.ilike(f"%{domain}%"))
+    if q: stmt = stmt.where(Indicator.name.ilike(f"%{q}%"))
+    rows = db.scalars(stmt.order_by(Indicator.domain, Indicator.name)).all()
+    return [{"code":x.code,"version":x.version,"domain":x.domain,"name":x.name,"definition":x.definition,"unit":x.unit,"polarity":x.polarity,"population_universe":x.population_universe,"methodology_url":x.methodology_url} for x in rows]
+
+@app.get("/v1/sources")
+def sources(db: Session = Depends(get_db)):
+    rows = db.scalars(select(Source).order_by(Source.publisher, Source.name)).all()
+    return [{"code":x.code,"publisher":x.publisher,"name":x.name,"url":x.url,"licence":x.licence,"cadence":x.cadence,"notes":x.notes} for x in rows]
+
+@app.get("/v1/observations")
+def observations(indicator_code: Optional[str] = None, geography_code: Optional[str] = None, period: Optional[str] = None, limit: int = Query(500, ge=1, le=5000), db: Session = Depends(get_db)):
+    stmt = select(Observation).where(Observation.status == "published")
+    if indicator_code: stmt = stmt.where(Observation.indicator_code == indicator_code)
+    if geography_code: stmt = stmt.where(Observation.geography_code == geography_code)
+    if period: stmt = stmt.where(Observation.period == period)
+    rows = db.scalars(stmt.order_by(Observation.period.desc()).limit(limit)).all()
+    return [row_dict(x, db) for x in rows]
+
+@app.get("/v1/geographies/{code}/profile")
+def geography_profile(code: str, db: Session = Depends(get_db)):
+    geo = db.scalar(select(Geography).where(Geography.code == code))
+    if not geo: raise HTTPException(404, "Geography not found in the registry")
+    rows = db.scalars(select(Observation).where(Observation.geography_code == code, Observation.status == "published").order_by(Observation.period.desc())).all()
+    return {"geography":{"code":geo.code,"name":geo.name,"level":geo.level,"parent_code":geo.parent_code},"observation_count":len(rows),"observations":[row_dict(x,db) for x in rows]}
+
+@app.get("/v1/coverage")
+def coverage(db: Session = Depends(get_db)):
+    total = db.scalar(select(func.count(Observation.id)).where(Observation.status == "published")) or 0
+    by_domain = db.execute(select(Indicator.domain, func.count(Observation.id)).join(Observation, Observation.indicator_code == Indicator.code).where(Observation.status == "published").group_by(Indicator.domain)).all()
+    return {"published_observations":total,"domains":[{"domain":d,"observations":n} for d,n in by_domain],"note":"Coverage is observation-based. It is not a completeness percentage until an expected geography-period denominator is defined."}
+
+@app.get("/v1/compare")
+def compare(indicator_code: str, geography_codes: str, db: Session = Depends(get_db)):
+    codes = [x.strip() for x in geography_codes.split(",") if x.strip()][:20]
+    rows = db.scalars(select(Observation).where(Observation.indicator_code == indicator_code, Observation.geography_code.in_(codes), Observation.status == "published").order_by(Observation.period.desc())).all()
+    return [row_dict(x,db) for x in rows]
+
+class SimulationInput(BaseModel):
+    components: list[dict] = Field(min_length=1)
+    weights: Optional[dict[str, float]] = None
+    missing_policy: str = "exclude_and_report"
+
+@app.post("/v1/methodology/simulate")
+def methodology_simulate(payload: SimulationInput):
+    valid = [x for x in payload.components if isinstance(x.get("value"), (int,float)) and x.get("value") is not None]
+    if not valid: raise HTTPException(422, "At least one numeric component is required")
+    total_weight = 0.0
+    weighted = 0.0
+    used = []
+    for item in valid:
+        key = str(item.get("code", "component"))
+        weight = float((payload.weights or {}).get(key, item.get("weight", 1.0)))
+        if weight < 0: raise HTTPException(422, "Weights cannot be negative")
+        weighted += float(item["value"]) * weight
+        total_weight += weight
+        used.append({"code":key,"value":item["value"],"weight":weight})
+    if total_weight <= 0: raise HTTPException(422, "Sum of included weights must be positive")
+    return {"weighted_mean":weighted/total_weight,"components_used":used,"components_missing":len(payload.components)-len(valid),"coverage_fraction":len(valid)/len(payload.components),"warning":"Exploratory calculation only. Inputs must already be on a defensible common scale; this is not an official index."}
+
+@app.get("/v1/relationships")
+def relationships(x: str, y: str, level: Optional[str] = None, db: Session = Depends(get_db)):
+    from scipy.stats import pearsonr, spearmanr
+    xs = db.scalars(select(Observation).where(Observation.indicator_code == x, Observation.status == "published")).all()
+    ys = db.scalars(select(Observation).where(Observation.indicator_code == y, Observation.status == "published")).all()
+    ymap = {(r.geography_code,r.period):r.value for r in ys}
+    pairs = [(r.value,ymap[(r.geography_code,r.period)]) for r in xs if (r.geography_code,r.period) in ymap]
+    if level:
+        allowed = {g.code for g in db.scalars(select(Geography).where(Geography.level == level)).all()}
+        pairs = [(a,b) for r in xs if r.geography_code in allowed and (r.geography_code,r.period) in ymap for a,b in [(r.value,ymap[(r.geography_code,r.period)])]]
+    if len(pairs) < 3: return {"n":len(pairs),"pearson_r":None,"spearman_rho":None,"message":"At least three matched published observations are required."}
+    a=[p[0] for p in pairs]; b=[p[1] for p in pairs]
+    pr=pearsonr(a,b); sr=spearmanr(a,b)
+    return {"n":len(pairs),"pearson_r":float(pr.statistic),"pearson_p_value":float(pr.pvalue),"spearman_rho":float(sr.statistic),"warning":"Descriptive association only. Correlation does not establish causality."}
+
+class AskInput(BaseModel):
+    question: str = Field(min_length=3, max_length=1000)
+    geography_code: Optional[str] = None
+
+@app.post("/v1/ask")
+def ask(payload: AskInput, db: Session = Depends(get_db)):
+    terms = [t.lower().strip(" ?.,") for t in payload.question.split() if len(t) > 2]
+    stmt = select(Observation).where(Observation.status == "published")
+    if payload.geography_code: stmt = stmt.where(Observation.geography_code == payload.geography_code)
+    rows = db.scalars(stmt.order_by(Observation.period.desc()).limit(2000)).all()
+    ranked = []
+    for obs in rows:
+        ind = db.scalar(select(Indicator).where(Indicator.code == obs.indicator_code))
+        geo = db.scalar(select(Geography).where(Geography.code == obs.geography_code))
+        searchable = f"{ind.name} {ind.domain} {ind.code} {geo.name} {geo.code} {obs.period}".lower()
+        score = sum(1 for term in terms if term in searchable)
+        if score: ranked.append((score, obs, ind, geo))
+    ranked.sort(key=lambda x:(-x[0],x[1].period), reverse=False)
+    matches = ranked[:8]
+    if not matches:
+        return {"answer":"I couldn't find a published observation matching that question in the current IndiaMeter dataset. This does not mean the indicator is zero or that no data exists. Try a registered indicator name, geography or reference period, or check the source registry.","evidence":[],"grounding":"No matching published observations"}
+    evidence=[]
+    for _,obs,ind,geo in matches:
+        src=db.scalar(select(Source).where(Source.code==obs.source_code))
+        evidence.append({"indicator":ind.name,"domain":ind.domain,"geography":geo.name,"geography_code":geo.code,"period":obs.period,"value":obs.value,"unit":ind.unit,"source":src.name,"publisher":src.publisher,"source_url":src.url,"caveats":obs.caveats})
+    first=evidence[0]
+    answer=f"IndiaMeter currently has a published observation for {first['indicator']} in {first['geography']}: {first['value']} {first['unit']} ({first['period']}). I found {len(evidence)} relevant evidence record(s). Review the source and caveats before drawing conclusions."
+    return {"answer":answer,"evidence":evidence,"grounding":"Retrieved from published IndiaMeter observations","warning":"This assistant retrieves matching records; it does not infer missing values or make causal claims."}
+
+@app.post("/v1/ingest/csv")
+async def ingest_csv(file: UploadFile = File(...), x_indiameter_token: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    expected = os.getenv("INGEST_API_TOKEN")
+    if not expected or x_indiameter_token != expected:
+        raise HTTPException(401, "Valid X-IndiaMeter-Token required")
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(415, "Upload a CSV file")
+    raw = (await file.read()).decode("utf-8-sig")
+    reader = csv.DictReader(io.StringIO(raw))
+    required = {"indicator_code","geography_code","period","value","source_code"}
+    if not reader.fieldnames or not required.issubset(set(reader.fieldnames)):
+        raise HTTPException(422, f"CSV must include: {', '.join(sorted(required))}")
+    inserted=0; rejected=[]
+    for line,row in enumerate(reader,start=2):
+        try:
+            indicator=db.scalar(select(Indicator).where(Indicator.code==row["indicator_code"].strip()))
+            geography=db.scalar(select(Geography).where(Geography.code==row["geography_code"].strip()))
+            source=db.scalar(select(Source).where(Source.code==row["source_code"].strip()))
+            if not indicator or not geography or not source: raise ValueError("Unknown indicator, geography or source code")
+            value=float(row["value"])
+            if not row["period"].strip(): raise ValueError("Period is required")
+            obs=Observation(indicator_code=indicator.code,geography_code=geography.code,source_code=source.code,period=row["period"].strip(),value=value,estimate_type=(row.get("estimate_type") or "observed").strip(),status="draft",caveats=(row.get("caveats") or "Imported as draft; review before publication.").strip())
+            db.add(obs); db.flush(); inserted+=1
+        except Exception as exc:
+            db.rollback()
+            rejected.append({"line":line,"reason":str(exc)})
+    db.commit()
+    return {"inserted_as_draft":inserted,"rejected":rejected,"message":"Imported rows remain draft and are not exposed by public endpoints until reviewed and published."}
