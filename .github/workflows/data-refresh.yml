@@ -50,10 +50,11 @@ jobs:
       - name: Validate Python syntax
         run: python -m compileall -q backend
 
-      - name: Synchronize OGD catalogue and create IndiaMeter shortlist
+      - name: Synchronize OGD catalogue with bounded retries
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_ogd_catalogue && env.DATA_GOV_IN_API_KEY != '' }}
         continue-on-error: true
-        run: python backend/catalogue/discover_ogd.py --sync --njobs 4 --top 1500
+        timeout-minutes: 20
+        run: python backend/catalogue/discover_ogd.py --sync --njobs 2 --batch-size 500 --sync-attempts 3 --retry-backoff 10 --top 1500
 
       - name: Fetch World Bank WDI India series
         run: python backend/connectors/world_bank_wdi.py --start 2000
@@ -70,7 +71,12 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_openaq && env.OPENAQ_API_KEY != '' }}
         run: python backend/connectors/openaq_v3.py --max-pages 3 --max-locations 100
 
-      - name: Upload source snapshots and normalized draft CSV
+      - name: Validate snapshot quality
+        if: ${{ always() }}
+        run: python backend/quality/validate_snapshots.py
+
+      - name: Upload source snapshots, quality report and draft CSV
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: indiameter-open-data-${{ github.run_id }}
@@ -80,5 +86,6 @@ jobs:
             data/raw/data_gov_in/
             data/raw/openaq/
             data/processed/
-          if-no-files-found: error
+            data/quality/
+          if-no-files-found: warn
           retention-days: 30
