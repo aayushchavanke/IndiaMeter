@@ -197,6 +197,22 @@ def methodology_simulate(payload: SimulationInput):
     if total_weight <= 0: raise HTTPException(422, "Sum of included weights must be positive")
     return {"weighted_mean":weighted/total_weight,"components_used":used,"components_missing":len(payload.components)-len(valid),"coverage_fraction":len(valid)/len(payload.components),"warning":"Exploratory calculation only. Inputs must already be on a defensible common scale; this is not an official index."}
 
+@app.get("/v1/research/distribution")
+def distribution(indicator_code: str, period: str, level: str = "district", db: Session = Depends(get_db)):
+    geos={g.code:g.name for g in db.scalars(select(Geography).where(Geography.level==level)).all()}
+    rows=db.scalars(select(Observation).where(Observation.indicator_code==indicator_code,Observation.period==period,Observation.status=="published")).all()
+    values=[(r.value,geos[r.geography_code]) for r in rows if r.geography_code in geos]
+    values.sort(key=lambda x:x[0])
+    if not values: return {"n":0,"message":"No published observations for this indicator, period and geography level."}
+    nums=[x[0] for x in values]
+    total=sum(nums)
+    gini=None
+    if len(nums)>1 and total>0:
+        n=len(nums); gini=(2*sum((i+1)*v for i,v in enumerate(nums))/(n*total))-((n+1)/n)
+    def quantile(p):
+        pos=(len(nums)-1)*p; lo=int(pos); hi=min(lo+1,len(nums)-1); frac=pos-lo
+        return nums[lo]*(1-frac)+nums[hi]*frac
+    return {"n":len(nums),"geographic_unit":level,"period":period,"min":nums[0],"p10":quantile(.1),"median":quantile(.5),"p90":quantile(.9),"max":nums[-1],"gini_unweighted_geographic_distribution":gini,"examples_low":[{"name":n,"value":v} for v,n in values[:5]],"examples_high":[{"name":n,"value":v} for v,n in values[-5:]],"warning":"This describes an unweighted distribution across geographic units, not inequality across individuals or households. Interpret only when units and estimates are comparable."}
 @app.get("/v1/relationships")
 def relationships(x: str, y: str, level: Optional[str] = None, db: Session = Depends(get_db)):
     from scipy.stats import pearsonr, spearmanr
