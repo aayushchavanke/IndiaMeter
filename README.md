@@ -43,6 +43,23 @@ npm run dev
 
 Open http://localhost:3000.
 
+## Run the API locally
+
+```bash
+cd backend
+python -m venv .venv
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python scripts/seed_registry.py
+uvicorn app.main:app --reload
+```
+
+Open API docs at http://localhost:8000/docs. The seed loads indicator/source metadata only, not statistical observations. Import verified geography records with `backend/scripts/import_geographies.py`, then upload CSV observations to `/v1/ingest/csv`; they remain draft until reviewed and published.
+
+Set `NEXT_PUBLIC_API_URL=http://localhost:8000` for the frontend. Set `NEXT_PUBLIC_MAP_STYLE_URL` to a production map style URL before deployment.
+
 ## Project structure
 
 ```
