@@ -3,10 +3,12 @@ import { useEffect,useState } from "react";
 import Link from "next/link";
 import { ArrowLeft,Search,Map,Database } from "lucide-react";
 const API=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000";
+type GeographyItem = { code: string; name: string };
+type IndicatorItem = { code: string; name: string; domain: string; definition: string };
 export default function ExplorePage(){
- const [items,setItems]=useState<any[]>([]);const [indicators,setIndicators]=useState<any[]>([]);const [q,setQ]=useState("");const [level,setLevel]=useState("district");const [error,setError]=useState("");
- useEffect(()=>{fetch(API+"/v1/indicators").then(r=>r.json()).then(setIndicators).catch(()=>setError("API unavailable. Start backend at localhost:8000."));},[]);
- useEffect(()=>{fetch(API+"/v1/geographies?level="+level+"&q="+encodeURIComponent(q)).then(r=>r.json()).then(setItems).catch(()=>setError("Could not load geography registry."));},[level,q]);
+ const [items,setItems]=useState<GeographyItem[]>([]);const [indicators,setIndicators]=useState<IndicatorItem[]>([]);const [q,setQ]=useState("");const [level,setLevel]=useState("district");const [error,setError]=useState("");
+ useEffect(()=>{fetch(API+"/v1/indicators").then(r=>r.json()).then((data: IndicatorItem[])=>setIndicators(data)).catch(()=>setError("API unavailable. Start backend at localhost:8000."));},[]);
+ useEffect(()=>{fetch(API+"/v1/geographies?level="+level+"&q="+encodeURIComponent(q)).then(r=>r.json()).then((data: GeographyItem[])=>setItems(data)).catch(()=>setError("Could not load geography registry."));},[level,q]);
  return <main className="min-h-screen bg-canvas px-5 py-8"><div className="mx-auto max-w-5xl"><Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-forest"><ArrowLeft size={16}/> IndiaMeter</Link><p className="mt-9 text-xs font-bold uppercase tracking-widest text-forest">Geographic intelligence</p><h1 className="mt-2 text-3xl font-black">Explore India</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-muted">Browse canonical geographies and source-backed indicators. The registry starts empty for geographies until an authoritative boundary/code dataset is imported.</p>
  <div className="mt-6 flex flex-wrap gap-2"><select value={level} onChange={e=>setLevel(e.target.value)} className="rounded-xl border border-line bg-white px-3 py-3 text-sm"><option value="country">Country</option><option value="state">State / UT</option><option value="district">District</option><option value="city">City</option><option value="ward">Ward</option></select><div className="flex min-w-[220px] flex-1 items-center gap-2 rounded-xl border border-line bg-white px-3"><Search size={16} className="text-muted"/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search registered geography" className="w-full py-3 text-sm outline-none"/></div></div>
  {error&&<p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">{error}</p>}
