@@ -46,3 +46,37 @@ This is a discovery and prioritisation register, not confirmation that all datas
 - [ ] Validation rules and test fixtures written
 - [ ] Indicator passport completed
 - [ ] Human review passed before publication
+
+
+## Live connector implementation
+
+The repository now includes three executable source adapters under `backend/connectors/`:
+
+| Connector | Access | Output | Geography scope | Key caveat |
+|---|---|---|---|---|
+| World Bank WDI v2 | Public, no API key | Raw JSON snapshots + normalized observation CSV | India national series only | Never copy national estimates to state/district |
+| data.gov.in OGD API | Free account/API key | Raw JSON snapshots | Dataset-specific | Every resource has its own schema, resource ID, update cycle and reuse terms |
+| geoBoundaries gbOpen | Public, no API key | GeoJSON-derived geography CSV + metadata manifest | ADM1/ADM2 | Boundary year/source/licence vary; validate against current LGD before joining |
+
+### World Bank WDI adapter
+
+The API provides access to thousands of development time series without API keys. IndiaMeter currently maps a first batch of national series:
+- GNI per capita, PPP: `NY.GNP.PCAP.PP.CD`
+- Life expectancy at birth: `SP.DYN.LE00.IN`
+- Population: `SP.POP.TOTL`
+- Under-five mortality: `SH.DYN.MORT`
+- GDP per capita, PPP: `NY.GDP.PCAP.PP.CD`
+- PM2.5 exposure: `EN.ATM.PM25.MC.M3`
+- Female labour force participation: `SL.TLF.CACT.FE.ZS`
+- Adult literacy: `SE.ADT.LITR.ZS`
+- Under-five stunting and wasting: `SH.STA.STNT.ZS`, `SH.STA.WAST.ZS`
+
+The API may return null for some years/series. Nulls are omitted from the normalized CSV, never imputed as zero. Each row is labelled `source_estimate` and enters IndiaMeter as a draft.
+
+### OGD India adapter and credential
+
+The OGD API requires a free account-generated API key and a resource ID per dataset. Add the key to `backend/.env` as `DATA_GOV_IN_API_KEY`; do not commit it, put it in a `NEXT_PUBLIC_*` variable or expose it in browser requests. The generic adapter downloads raw JSON only. A human must inspect the dataset's schema and terms before a mapping is created.
+
+### Geography policy
+
+geoBoundaries publishes administrative boundaries with source metadata. The current India ADM1 endpoint reports a 2011 boundary vintage and the current ADM2 endpoint reports a 2021 boundary vintage, with different underlying sources/licences. These are not a single synchronized current LGD boundary release. IndiaMeter stores this metadata and requires a separate LGD crosswalk before attaching administrative statistics.
