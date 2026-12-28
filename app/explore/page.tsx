@@ -2,7 +2,7 @@
 import { useEffect,useState } from "react";
 import Link from "next/link";
 import { ArrowLeft,Search,Map,Database } from "lucide-react";
-const API=process.env.NEXT_PUBLIC_API_URL||"http://localhost:8000";
+const API=process.env.NEXT_PUBLIC_API_URL||"";
 type GeographyItem = { code: string; name: string };
 type IndicatorItem = { code: string; name: string; domain: string; definition: string };
 export default function ExplorePage(){
