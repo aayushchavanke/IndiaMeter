@@ -1,0 +1,44 @@
+name: Refresh open data snapshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_boundaries:
+        description: Download India ADM1/ADM2 boundary snapshots too
+        required: false
+        default: true
+        type: boolean
+  schedule:
+    - cron: "17 3 5 * *"
+
+permissions:
+  contents: read
+
+jobs:
+  refresh-public-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch World Bank WDI India series
+        run: python backend/connectors/world_bank_wdi.py --start 2000
+
+      - name: Fetch geoBoundaries (manual runs only, unless selected)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_boundaries }}
+        run: python backend/connectors/geoboundaries.py --levels ADM1 ADM2
+
+      - name: Upload source snapshots and normalized draft CSV
+        uses: actions/upload-artifact@v4
+        with:
+          name: indiameter-open-data-${{ github.run_id }}
+          path: |
+            data/raw/world_bank/
+            data/processed/
+          if-no-files-found: error
+          retention-days: 30
