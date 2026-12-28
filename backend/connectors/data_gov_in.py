@@ -19,8 +19,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "data" / "raw" / "data_gov_in"
+load_dotenv(ROOT / "backend" / ".env")
 
 def fetch(url: str):
     req = Request(url, headers={"User-Agent": "IndiaMeter/0.1 open data connector", "Accept": "application/json"})
