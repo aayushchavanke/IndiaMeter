@@ -115,5 +115,32 @@
     "licence": "Licence varies by boundary level and underlying source; preserve metadata and attribution per downloaded boundary",
     "cadence": "Current API metadata; source vintage varies",
     "notes": "Boundary vintages are not automatically current administrative geography. Inspect boundaryYear, source, licence and ADM unit count before joining observations."
+  },
+  {
+    "code": "OWID_GRAPHER",
+    "publisher": "Our World in Data / underlying data providers",
+    "name": "Our World in Data Grapher CSV and metadata API",
+    "url": "https://docs.owid.io/projects/etl/api/chart-api/",
+    "licence": "Chart-specific; underlying provider terms apply. Check metadata and source citation before redistribution.",
+    "cadence": "Chart/source-dependent",
+    "notes": "Keyless CSV and metadata endpoints. Use for discovery and cross-checks; never assume every chart is CC BY 4.0."
+  },
+  {
+    "code": "OPENAQ_V3",
+    "publisher": "OpenAQ / contributing monitoring providers",
+    "name": "OpenAQ API v3 air quality observations",
+    "url": "https://docs.openaq.org/api",
+    "licence": "OpenAQ terms and upstream provider terms apply",
+    "cadence": "Near real-time / station dependent",
+    "notes": "API key required. Station-level sensor readings; coverage is not exhaustive and raw station values must not be presented as district means."
+  },
+  {
+    "code": "NASA_POWER",
+    "publisher": "NASA Langley Research Center",
+    "name": "NASA POWER climate and solar data API",
+    "url": "https://power.larc.nasa.gov/docs/services/api/",
+    "licence": "Review NASA POWER data policy and product attribution",
+    "cadence": "Daily / monthly; product latency varies",
+    "notes": "Free global meteorological and solar time series. Spatial resolution and reanalysis/model provenance must be displayed; not a direct ground-station observation."
   }
 ]
