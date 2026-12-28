@@ -52,6 +52,7 @@ jobs:
 
       - name: Synchronize OGD catalogue and create IndiaMeter shortlist
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.sync_ogd_catalogue && env.DATA_GOV_IN_API_KEY != '' }}
+        continue-on-error: true
         run: python backend/catalogue/discover_ogd.py --sync --njobs 4 --top 1500
 
       - name: Fetch World Bank WDI India series
