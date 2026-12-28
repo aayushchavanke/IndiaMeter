@@ -3,6 +3,8 @@ from __future__ import annotations
 import csv
 import io
 import os
+from pathlib import Path
+from dotenv import load_dotenv
 from datetime import datetime, date
 from typing import Optional
 
@@ -14,6 +16,8 @@ from sqlalchemy import (
     UniqueConstraint, select, func
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker, Session
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./indiameter.db")
 connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
