@@ -76,6 +76,16 @@ class Observation(Base):
     caveats: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
     retrieved_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    observation_id: Mapped[int] = mapped_column(ForeignKey("observations.id"), index=True)
+    action: Mapped[str] = mapped_column(String(40))
+    actor: Mapped[str] = mapped_column(String(120), default="admin")
+    notes: Mapped[Optional[str]] = mapped_column(String(2000), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 Base.metadata.create_all(engine)
 
 app = FastAPI(
@@ -231,6 +241,56 @@ def ask(payload: AskInput, db: Session = Depends(get_db)):
     answer=f"IndiaMeter currently has a published observation for {first['indicator']} in {first['geography']}: {first['value']} {first['unit']} ({first['period']}). I found {len(evidence)} relevant evidence record(s). Review the source and caveats before drawing conclusions."
     return {"answer":answer,"evidence":evidence,"grounding":"Retrieved from published IndiaMeter observations","warning":"This assistant retrieves matching records; it does not infer missing values or make causal claims."}
 
+@app.get("/v1/maps/choropleth")
+def choropleth(indicator_code: str, level: str = "district", period: Optional[str] = None, db: Session = Depends(get_db)):
+    geos = db.scalars(select(Geography).where(Geography.level == level, Geography.geometry.is_not(None))).all()
+    stmt = select(Observation).where(Observation.indicator_code == indicator_code, Observation.status == "published")
+    if period: stmt = stmt.where(Observation.period == period)
+    rows = db.scalars(stmt.order_by(Observation.period.desc())).all()
+    latest = {}
+    for obs in rows:
+        if obs.geography_code not in latest: latest[obs.geography_code] = obs
+    features=[]
+    for geo in geos:
+        obs=latest.get(geo.code)
+        features.append({"type":"Feature","id":geo.code,"geometry":geo.geometry,"properties":{"code":geo.code,"name":geo.name,"value":obs.value if obs else None,"period":obs.period if obs else None,"indicator_code":indicator_code}})
+    return {"type":"FeatureCollection","features":features,"metadata":{"indicator_code":indicator_code,"level":level,"period":period,"features":len(features),"note":"Only published observations are joined. Null values represent unavailable data, not zero."}}
+
+class ReviewInput(BaseModel):
+    notes: Optional[str] = None
+
+def require_admin(token: Optional[str]):
+    expected=os.getenv("INGEST_API_TOKEN")
+    if not expected or token != expected: raise HTTPException(401, "Valid X-IndiaMeter-Token required")
+
+@app.get("/v1/admin/observations")
+def list_drafts(status: str = "draft", x_indiameter_token: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    require_admin(x_indiameter_token)
+    if status not in {"draft","rejected","published","superseded"}: raise HTTPException(400,"Invalid observation status")
+    rows=db.scalars(select(Observation).where(Observation.status==status).order_by(Observation.id).limit(1000)).all()
+    return [row_dict(x,db) | {"id":x.id} for x in rows]
+
+@app.post("/v1/admin/observations/{observation_id}/publish")
+def publish_observation(observation_id: int, payload: ReviewInput, x_indiameter_token: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    require_admin(x_indiameter_token)
+    obs=db.get(Observation,observation_id)
+    if not obs: raise HTTPException(404,"Observation not found")
+    if obs.status != "draft": raise HTTPException(409,"Only draft observations can be published")
+    obs.status="published"
+    db.add(AuditLog(observation_id=obs.id,action="published",actor="admin",notes=payload.notes))
+    db.commit()
+    return {"id":obs.id,"status":obs.status,"message":"Published observation is now visible in public endpoints."}
+
+@app.post("/v1/admin/observations/{observation_id}/reject")
+def reject_observation(observation_id: int, payload: ReviewInput, x_indiameter_token: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
+    require_admin(x_indiameter_token)
+    obs=db.get(Observation,observation_id)
+    if not obs: raise HTTPException(404,"Observation not found")
+    if obs.status != "draft": raise HTTPException(409,"Only draft observations can be rejected")
+    obs.status="rejected"
+    db.add(AuditLog(observation_id=obs.id,action="rejected",actor="admin",notes=payload.notes))
+    db.commit()
+    return {"id":obs.id,"status":obs.status}
 @app.post("/v1/ingest/csv")
 async def ingest_csv(file: UploadFile = File(...), x_indiameter_token: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
     expected = os.getenv("INGEST_API_TOKEN")
@@ -246,16 +306,17 @@ async def ingest_csv(file: UploadFile = File(...), x_indiameter_token: Optional[
     inserted=0; rejected=[]
     for line,row in enumerate(reader,start=2):
         try:
-            indicator=db.scalar(select(Indicator).where(Indicator.code==row["indicator_code"].strip()))
-            geography=db.scalar(select(Geography).where(Geography.code==row["geography_code"].strip()))
-            source=db.scalar(select(Source).where(Source.code==row["source_code"].strip()))
-            if not indicator or not geography or not source: raise ValueError("Unknown indicator, geography or source code")
-            value=float(row["value"])
-            if not row["period"].strip(): raise ValueError("Period is required")
-            obs=Observation(indicator_code=indicator.code,geography_code=geography.code,source_code=source.code,period=row["period"].strip(),value=value,estimate_type=(row.get("estimate_type") or "observed").strip(),status="draft",caveats=(row.get("caveats") or "Imported as draft; review before publication.").strip())
-            db.add(obs); db.flush(); inserted+=1
+            with db.begin_nested():
+                indicator=db.scalar(select(Indicator).where(Indicator.code==row["indicator_code"].strip()))
+                geography=db.scalar(select(Geography).where(Geography.code==row["geography_code"].strip()))
+                source=db.scalar(select(Source).where(Source.code==row["source_code"].strip()))
+                if not indicator or not geography or not source: raise ValueError("Unknown indicator, geography or source code")
+                value=float(row["value"])
+                if not row["period"].strip(): raise ValueError("Period is required")
+                obs=Observation(indicator_code=indicator.code,geography_code=geography.code,source_code=source.code,period=row["period"].strip(),value=value,estimate_type=(row.get("estimate_type") or "observed").strip(),status="draft",caveats=(row.get("caveats") or "Imported as draft; review before publication.").strip())
+                db.add(obs); db.flush()
+            inserted+=1
         except Exception as exc:
-            db.rollback()
             rejected.append({"line":line,"reason":str(exc)})
     db.commit()
     return {"inserted_as_draft":inserted,"rejected":rejected,"message":"Imported rows remain draft and are not exposed by public endpoints until reviewed and published."}
