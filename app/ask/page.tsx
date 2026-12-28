@@ -3,7 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Bot, Send, ShieldCheck, Database } from "lucide-react";
 
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API = process.env.NEXT_PUBLIC_API_URL || "";
 
 type EvidenceRecord = { indicator: string; geography: string; period: string; value: number | string; unit?: string; publisher?: string; source?: string; source_url?: string; caveats?: string };
 type AskResponse = { answer: string; evidence: EvidenceRecord[]; warning?: string };
