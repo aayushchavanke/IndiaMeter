@@ -2,12 +2,14 @@ import json
 import os
 import sys
 from pathlib import Path
+from dotenv import load_dotenv
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from sqlalchemy import select
 from app.main import SessionLocal, Indicator, Source, Geography
 
 HERE = Path(__file__).resolve()
 ROOT = next((p for p in [HERE.parents[2], HERE.parents[1]] if (p / "config").exists()), HERE.parents[2])
+load_dotenv(ROOT / "backend" / ".env")
 db = SessionLocal()
 try:
     registry = json.loads((ROOT / "config/indicators.json").read_text())
