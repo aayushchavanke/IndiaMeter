@@ -7,3 +7,4 @@ psycopg[binary]==3.2.3
 python-multipart==0.0.20
 scipy==1.14.1
 python-dotenv==1.0.1
+datagovindia==1.0.2
