@@ -8,6 +8,16 @@ on:
         required: false
         default: true
         type: boolean
+      ogd_resource_id:
+        description: Optional data.gov.in resource UUID (requires DATA_GOV_IN_API_KEY secret)
+        required: false
+        default: ""
+        type: string
+      run_openaq:
+        description: Fetch India PM2.5 station snapshot (requires OPENAQ_API_KEY secret)
+        required: false
+        default: false
+        type: boolean
   schedule:
     - cron: "17 3 5 * *"
 
@@ -17,6 +27,9 @@ permissions:
 jobs:
   refresh-public-sources:
     runs-on: ubuntu-latest
+    env:
+      DATA_GOV_IN_API_KEY: ${{ secrets.DATA_GOV_IN_API_KEY }}
+      OPENAQ_API_KEY: ${{ secrets.OPENAQ_API_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -36,12 +49,22 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_boundaries }}
         run: python backend/connectors/geoboundaries.py --levels ADM1 ADM2
 
+      - name: Fetch optional data.gov.in resource snapshot
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.ogd_resource_id != '' && env.DATA_GOV_IN_API_KEY != '' }}
+        run: python backend/connectors/data_gov_in.py "${{ inputs.ogd_resource_id }}" --max-pages 20
+
+      - name: Fetch optional OpenAQ India PM2.5 station snapshot
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_openaq && env.OPENAQ_API_KEY != '' }}
+        run: python backend/connectors/openaq_v3.py --max-pages 3 --max-locations 100
+
       - name: Upload source snapshots and normalized draft CSV
         uses: actions/upload-artifact@v4
         with:
           name: indiameter-open-data-${{ github.run_id }}
           path: |
             data/raw/world_bank/
+            data/raw/data_gov_in/
+            data/raw/openaq/
             data/processed/
           if-no-files-found: error
           retention-days: 30
