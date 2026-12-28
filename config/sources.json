@@ -1,12 +1,119 @@
 [
-  {"code":"UNDP_HDR","publisher":"United Nations Development Programme","name":"Human Development Reports data centre","url":"https://hdr.undp.org/data-center","licence":"Review UNDP dataset terms before redistribution","cadence":"Annual report cycle","notes":"Country-level HDI and related indices; preserve report vintage."},
-  {"code":"NITI_MPI","publisher":"NITI Aayog / UNDP / OPHI","name":"National Multidimensional Poverty Index","url":"https://www.undp.org/india/national-multidimensional-poverty-index-progress-review-2023","licence":"Review report and underlying data terms","cadence":"Report-dependent","notes":"Preserve survey round, indicator definitions and geographic precision."},
-  {"code":"MOSPI_HCES","publisher":"Ministry of Statistics and Programme Implementation","name":"Household Consumption Expenditure Survey","url":"https://microdata.gov.in/nada/index.php/catalog/237","licence":"Microdata access and reuse terms apply","cadence":"Survey round","notes":"Consumption is not income. Preserve rural/urban and imputation variant."},
-  {"code":"NFHS_IIPS","publisher":"IIPS / Ministry of Health and Family Welfare","name":"National Family Health Survey","url":"https://www.nfhsiips.in/nfhsuser/index.php","licence":"Dataset and microdata terms apply","cadence":"Survey round","notes":"Indicator-specific district availability and precision; no unsupported downscaling."},
-  {"code":"RSF_WPFI","publisher":"Reporters Without Borders","name":"World Press Freedom Index","url":"https://rsf.org/en/methodology-used-compiling-world-press-freedom-index-2026","licence":"Review RSF terms before reuse","cadence":"Annual","notes":"Country/territory index only; do not derive state or district scores."},
-  {"code":"CPCB","publisher":"Central Pollution Control Board","name":"Air and water quality monitoring","url":"https://cpcb.nic.in/","licence":"Review dataset-specific reuse terms","cadence":"Station/parameter dependent","notes":"Station readings are not automatically district averages."},
-  {"code":"IMD","publisher":"India Meteorological Department","name":"Climate and meteorological data","url":"https://mausam.imd.gov.in/","licence":"Review dataset-specific access and reuse terms","cadence":"Daily / monthly / annual products","notes":"Keep spatial resolution, baseline and aggregation method."},
-  {"code":"NCRB","publisher":"National Crime Records Bureau","name":"Crime in India","url":"https://ncrb.gov.in/","licence":"Review report and data terms","cadence":"Annual publication","notes":"Police-recorded crime is affected by reporting and registration."},
-  {"code":"FSC","publisher":"Free Speech Collective","name":"Freedom of expression tracker","url":"https://freespeechcollective.in/","licence":"Seek permission / review reuse terms","cadence":"Ongoing / report-dependent","notes":"Incident explorer, not a substitute for RSF score."},
-  {"code":"INDIA_POLICY_INSIGHTS","publisher":"Harvard Geographic Insights / NITI Aayog / IIPS","name":"India Policy Insights","url":"https://geographicinsights.iq.harvard.edu/india","licence":"Review individual dataset terms","cadence":"Dataset-dependent","notes":"Spatial data reference; validate source methodology and boundary vintage."}
+  {
+    "code": "UNDP_HDR",
+    "publisher": "United Nations Development Programme",
+    "name": "Human Development Reports data centre",
+    "url": "https://hdr.undp.org/data-center",
+    "licence": "Review UNDP dataset terms before redistribution",
+    "cadence": "Annual report cycle",
+    "notes": "Country-level HDI and related indices; preserve report vintage."
+  },
+  {
+    "code": "NITI_MPI",
+    "publisher": "NITI Aayog / UNDP / OPHI",
+    "name": "National Multidimensional Poverty Index",
+    "url": "https://www.undp.org/india/national-multidimensional-poverty-index-progress-review-2023",
+    "licence": "Review report and underlying data terms",
+    "cadence": "Report-dependent",
+    "notes": "Preserve survey round, indicator definitions and geographic precision."
+  },
+  {
+    "code": "MOSPI_HCES",
+    "publisher": "Ministry of Statistics and Programme Implementation",
+    "name": "Household Consumption Expenditure Survey",
+    "url": "https://microdata.gov.in/nada/index.php/catalog/237",
+    "licence": "Microdata access and reuse terms apply",
+    "cadence": "Survey round",
+    "notes": "Consumption is not income. Preserve rural/urban and imputation variant."
+  },
+  {
+    "code": "NFHS_IIPS",
+    "publisher": "IIPS / Ministry of Health and Family Welfare",
+    "name": "National Family Health Survey",
+    "url": "https://www.nfhsiips.in/nfhsuser/index.php",
+    "licence": "Dataset and microdata terms apply",
+    "cadence": "Survey round",
+    "notes": "Indicator-specific district availability and precision; no unsupported downscaling."
+  },
+  {
+    "code": "RSF_WPFI",
+    "publisher": "Reporters Without Borders",
+    "name": "World Press Freedom Index",
+    "url": "https://rsf.org/en/methodology-used-compiling-world-press-freedom-index-2026",
+    "licence": "Review RSF terms before reuse",
+    "cadence": "Annual",
+    "notes": "Country/territory index only; do not derive state or district scores."
+  },
+  {
+    "code": "CPCB",
+    "publisher": "Central Pollution Control Board",
+    "name": "Air and water quality monitoring",
+    "url": "https://cpcb.nic.in/",
+    "licence": "Review dataset-specific reuse terms",
+    "cadence": "Station/parameter dependent",
+    "notes": "Station readings are not automatically district averages."
+  },
+  {
+    "code": "IMD",
+    "publisher": "India Meteorological Department",
+    "name": "Climate and meteorological data",
+    "url": "https://mausam.imd.gov.in/",
+    "licence": "Review dataset-specific access and reuse terms",
+    "cadence": "Daily / monthly / annual products",
+    "notes": "Keep spatial resolution, baseline and aggregation method."
+  },
+  {
+    "code": "NCRB",
+    "publisher": "National Crime Records Bureau",
+    "name": "Crime in India",
+    "url": "https://ncrb.gov.in/",
+    "licence": "Review report and data terms",
+    "cadence": "Annual publication",
+    "notes": "Police-recorded crime is affected by reporting and registration."
+  },
+  {
+    "code": "FSC",
+    "publisher": "Free Speech Collective",
+    "name": "Freedom of expression tracker",
+    "url": "https://freespeechcollective.in/",
+    "licence": "Seek permission / review reuse terms",
+    "cadence": "Ongoing / report-dependent",
+    "notes": "Incident explorer, not a substitute for RSF score."
+  },
+  {
+    "code": "INDIA_POLICY_INSIGHTS",
+    "publisher": "Harvard Geographic Insights / NITI Aayog / IIPS",
+    "name": "India Policy Insights",
+    "url": "https://geographicinsights.iq.harvard.edu/india",
+    "licence": "Review individual dataset terms",
+    "cadence": "Dataset-dependent",
+    "notes": "Spatial data reference; validate source methodology and boundary vintage."
+  },
+  {
+    "code": "WB_WDI",
+    "publisher": "World Bank",
+    "name": "World Development Indicators API v2",
+    "url": "https://api.worldbank.org/v2/",
+    "licence": "World Bank data reuse terms; preserve attribution and indicator metadata",
+    "cadence": "Indicator-dependent; API refreshed periodically",
+    "notes": "Keyless API. This connector imports national India observations only; never infer state/district values from national series."
+  },
+  {
+    "code": "DATA_GOV_IN",
+    "publisher": "Government of India / NIC",
+    "name": "Open Government Data Platform India API",
+    "url": "https://data.gov.in/",
+    "licence": "Check the licence on each individual dataset; do not assume all catalogue resources share identical terms",
+    "cadence": "Dataset-dependent",
+    "notes": "Requires user API key and a resource ID for each dataset. Keep API key server-side. Generic connector stores raw snapshots until a field mapping is reviewed."
+  },
+  {
+    "code": "GEOBOUNDARIES",
+    "publisher": "geoBoundaries / underlying boundary providers",
+    "name": "India administrative boundary API (gbOpen)",
+    "url": "https://www.geoboundaries.org/api/current/gbOpen/IND/",
+    "licence": "Licence varies by boundary level and underlying source; preserve metadata and attribution per downloaded boundary",
+    "cadence": "Current API metadata; source vintage varies",
+    "notes": "Boundary vintages are not automatically current administrative geography. Inspect boundaryYear, source, licence and ADM unit count before joining observations."
+  }
 ]
