@@ -9,7 +9,7 @@ IndiaMeter is an evidence-first public-interest platform for exploring India's d
 
 ## Current status
 
-This repository is the initial product foundation. The frontend uses clearly labelled illustrative data until validated source connectors are implemented. Illustrative values must never be represented as official statistics.
+The repository now includes source connectors for keyless World Bank WDI national series, India's Open Government Data API (key required), and geoBoundaries administrative boundaries. Connector outputs are preserved as raw snapshots and normalized into reviewable files. Imported observations remain drafts until reviewed and explicitly published. No state/district values are fabricated from national series.
 
 ## Product differentiators
 
@@ -30,6 +30,7 @@ Education; Health & Nutrition; Economy & Income; Poverty & Living Standards; Hap
 - Next.js App Router + TypeScript
 - Tailwind CSS
 - Recharts for initial charts
+- MapLibre GL for geographic exploration
 - FastAPI + Python (planned API)
 - PostgreSQL + PostGIS (planned data store)
 - Polars/Pandas, GeoPandas and documented Python transformations (planned data layer)
@@ -56,7 +57,7 @@ python scripts/seed_registry.py
 uvicorn app.main:app --reload
 ```
 
-Open API docs at http://localhost:8000/docs. The seed loads indicator/source metadata only, not statistical observations. Import verified geography records with `backend/scripts/import_geographies.py`, then upload CSV observations to `/v1/ingest/csv`; they remain draft until reviewed and published.
+Open API docs at http://localhost:8000/docs. The seed loads indicator/source metadata and the national India geography, not statistical observations. Run the World Bank connector from the repository root with `python backend/connectors/world_bank_wdi.py --start 2000 --end 2025`. Run `python backend/connectors/geoboundaries.py --levels ADM1 ADM2` to retrieve boundary files and a provenance manifest. Import only after checking boundary vintage and licence. For OGD India, add `DATA_GOV_IN_API_KEY` to `backend/.env` and run the resource connector with the dataset's resource ID. Connector CSVs can be uploaded to `/v1/ingest/csv`; they remain drafts until reviewed and published.
 
 Set `NEXT_PUBLIC_API_URL=http://localhost:8000` for the frontend. Set `NEXT_PUBLIC_MAP_STYLE_URL` to a production map style URL before deployment.
 
