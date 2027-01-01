@@ -61,7 +61,7 @@ export default function Home() {
     }
     return [...byCode.entries()].map(([code, row]) => ({ code, row, display: DISPLAY[code] })).filter(x => x.display);
   }, [observations]);
-  const filtered = latest.filter(x => x.display.label.toLowerCase().includes(query.toLowerCase()) || x.row.indicator.domain.toLowerCase().includes(query.toLowerCase()));
+  const filtered = latest.filter(x => x.display!.label.toLowerCase().includes(query.toLowerCase()) || x.row.indicator.domain.toLowerCase().includes(query.toLowerCase()));
 
   return <main className="min-h-screen bg-[#f7faf8] text-slate-900">
     <header className="sticky top-0 z-20 border-b border-emerald-100 bg-white/95 backdrop-blur">
