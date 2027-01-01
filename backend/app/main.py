@@ -2,7 +2,11 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
+import time
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from pathlib import Path
 from dotenv import load_dotenv
 from datetime import datetime, date
@@ -99,6 +103,59 @@ app = FastAPI(
 )
 origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if x.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+
+# First-deploy bootstrap: seed only reviewed World Bank national series.
+# These are national observations, never copied to state or district geographies.
+WB_SERIES = {
+    "NY.GNP.PCAP.PP.CD": ("GNI_PC_PPP", "Economy & income", "GNI per capita, PPP", "Current international dollars; PPP"),
+    "NY.GDP.PCAP.PP.CD": ("GDP_PC_PPP", "Economy & income", "GDP per capita, PPP", "Current international dollars; PPP"),
+    "SP.DYN.LE00.IN": ("LIFE_EXP", "Health & nutrition", "Life expectancy at birth", "Years"),
+    "SP.POP.TOTL": ("POP_TOTAL", "Population", "Total population", "Persons"),
+    "SH.DYN.MORT": ("U5MR", "Health & nutrition", "Under-five mortality", "Deaths per 1,000 live births"),
+    "SL.TLF.CACT.FE.ZS": ("FEMALE_LFPR_WDI", "Economy & income", "Female labour force participation", "Percent"),
+    "SE.ADT.LITR.ZS": ("LITERACY_WDI", "Education", "Adult literacy rate", "Percent"),
+}
+@app.on_event("startup")
+def bootstrap_national_world_bank_data():
+    db = SessionLocal()
+    try:
+        if not db.scalar(select(Geography.id).where(Geography.code == "IND")):
+            db.add(Geography(code="IND", name="India", level="country", boundary_version="World Bank country code"))
+        if not db.scalar(select(Source.id).where(Source.code == "WB_WDI")):
+            db.add(Source(code="WB_WDI", publisher="World Bank", name="World Development Indicators", url="https://data.worldbank.org/indicator", licence="World Bank open data terms", cadence="Annual", notes="National India series. Source estimates; not subnational observations."))
+        for code, (indicator_code, domain, name, unit) in WB_SERIES.items():
+            if not db.scalar(select(Indicator.id).where(Indicator.code == indicator_code)):
+                db.add(Indicator(code=indicator_code, version="1.0", domain=domain, name=name,
+                    definition=f"World Bank World Development Indicators series {code}. National India estimate.",
+                    unit=unit, polarity="neutral", population_universe="India national population"))
+        db.commit()
+        for wb_code, (indicator_code, domain, name, unit) in WB_SERIES.items():
+            url = "https://api.worldbank.org/v2/country/IND/indicator/" + wb_code + "?" + urlencode({"format":"json","per_page":20000,"date":"2000:2026"})
+            try:
+                req=Request(url,headers={"User-Agent":"IndiaMeter/1.0","Accept":"application/json"})
+                with urlopen(req,timeout=18) as response:
+                    payload=json.loads(response.read().decode("utf-8"))
+                if not isinstance(payload,list) or len(payload)<2 or not isinstance(payload[1],list):
+                    continue
+                for item in payload[1]:
+                    value=item.get("value")
+                    if value is None: continue
+                    period=str(item.get("date"))
+                    exists=db.scalar(select(Observation.id).where(
+                        Observation.indicator_code==indicator_code, Observation.geography_code=="IND",
+                        Observation.period==period, Observation.source_code=="WB_WDI"))
+                    if exists: continue
+                    db.add(Observation(indicator_code=indicator_code,geography_code="IND",source_code="WB_WDI",
+                        period=period,value=float(value),estimate_type="source_estimate",status="published",
+                        caveats=f"World Bank WDI {wb_code}; {unit}; national India source estimate only. Not a state or district estimate. Retrieved during service bootstrap."))
+                db.commit()
+            except Exception as exc:
+                db.rollback()
+                print(f"IndiaMeter World Bank bootstrap warning for {wb_code}: {type(exc).__name__}: {exc}")
+                time.sleep(1)
+    finally:
+        db.close()
 
 def get_db():
     db = SessionLocal()
