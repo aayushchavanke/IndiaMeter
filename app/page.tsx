@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Activity, ArrowRight, BookOpen, Database, Globe2, HeartPulse, Leaf, MapPinned, Search, ShieldCheck, TrendingUp } from "lucide-react";
 
 type Observation = {
@@ -65,7 +66,7 @@ export default function Home() {
   return <main className="min-h-screen bg-[#f7faf8] text-slate-900">
     <header className="sticky top-0 z-20 border-b border-emerald-100 bg-white/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
-        <a href="/" className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-800 text-white"><Globe2 size={21}/></span><span><b className="block text-lg tracking-tight">India<span className="text-emerald-700">Meter</span></b><small className="text-[10px] uppercase tracking-[.18em] text-slate-500">The India Development Observatory</small></span></a>
+        <Link href="/" className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-800 text-white"><Globe2 size={21}/></span><span><b className="block text-lg tracking-tight">India<span className="text-emerald-700">Meter</span></b><small className="text-[10px] uppercase tracking-[.18em] text-slate-500">The India Development Observatory</small></span></a>
         <nav className="hidden gap-6 text-sm font-semibold text-slate-600 md:flex"><a href="#snapshot">National data</a><a href="#domains">Domains</a><a href="/explore">Explore</a><a href="/map">Map</a><a href="/methodology">Methodology</a><a href="/ask">Ask</a></nav>
         <a href="/explore" className="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">Explore data <ArrowRight className="ml-1 inline" size={15}/></a>
       </div>
