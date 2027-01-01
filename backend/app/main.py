@@ -120,14 +120,15 @@ WB_SERIES = {
 def bootstrap_national_world_bank_data():
     db = SessionLocal()
     try:
-        if db.scalar(select(func.count(Observation.id))) or 0:
-            return
-        db.merge(Geography(code="IND", name="India", level="country", boundary_version="World Bank country code"))
-        db.merge(Source(code="WB_WDI", publisher="World Bank", name="World Development Indicators", url="https://data.worldbank.org/indicator", licence="World Bank open data terms", cadence="Annual", notes="National India series. Source estimates; not subnational observations."))
+        if not db.scalar(select(Geography.id).where(Geography.code == "IND")):
+            db.add(Geography(code="IND", name="India", level="country", boundary_version="World Bank country code"))
+        if not db.scalar(select(Source.id).where(Source.code == "WB_WDI")):
+            db.add(Source(code="WB_WDI", publisher="World Bank", name="World Development Indicators", url="https://data.worldbank.org/indicator", licence="World Bank open data terms", cadence="Annual", notes="National India series. Source estimates; not subnational observations."))
         for code, (indicator_code, domain, name, unit) in WB_SERIES.items():
-            db.merge(Indicator(code=indicator_code, version="1.0", domain=domain, name=name,
-                definition=f"World Bank World Development Indicators series {code}. National India estimate.",
-                unit=unit, polarity="neutral", population_universe="India national population"))
+            if not db.scalar(select(Indicator.id).where(Indicator.code == indicator_code)):
+                db.add(Indicator(code=indicator_code, version="1.0", domain=domain, name=name,
+                    definition=f"World Bank World Development Indicators series {code}. National India estimate.",
+                    unit=unit, polarity="neutral", population_universe="India national population"))
         db.commit()
         for wb_code, (indicator_code, domain, name, unit) in WB_SERIES.items():
             url = "https://api.worldbank.org/v2/country/IND/indicator/" + wb_code + "?" + urlencode({"format":"json","per_page":20000,"date":"2000:2026"})
