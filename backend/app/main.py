@@ -101,8 +101,21 @@ app = FastAPI(
     version="0.2.0",
     description="Evidence-first API for India's development indicators. Published observations must be source-backed."
 )
-origins = [x.strip() for x in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",") if x.strip()]
-app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+# Always allow the deployed first-party frontend, even if a Render env value
+# was entered with a trailing slash or an outdated URL. Keep local development too.
+configured_origins = [x.strip().rstrip("/") for x in os.getenv("CORS_ORIGINS", "").split(",") if x.strip()]
+origins = list(dict.fromkeys([
+    "https://indiameter-web.onrender.com",
+    "http://localhost:3000",
+    *configured_origins,
+]))
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 
 # First-deploy bootstrap: seed only reviewed World Bank national series.
