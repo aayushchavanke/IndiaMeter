@@ -308,28 +308,114 @@ class AskInput(BaseModel):
 
 @app.post("/v1/ask")
 def ask(payload: AskInput, db: Session = Depends(get_db)):
-    terms = [t.lower().strip(" ?.,") for t in payload.question.split() if len(t) > 2]
+    import re
+    question = payload.question.lower()
+    # Resolve explicit indicator intent before retrieving observations. Do not
+    # treat arbitrary query words, years, or substrings as evidence relevance.
+    aliases = {
+        "GDP_PC_PPP": ["gdp per capita", "gdp", "gross domestic product"],
+        "GNI_PC_PPP": ["gni per capita", "gni", "gross national income"],
+        "LIFE_EXP": ["life expectancy", "life span", "longevity"],
+        "POP_TOTAL": ["population", "total population", "people in india"],
+        "U5MR": ["under five mortality", "under-5 mortality", "child mortality"],
+        "FEMALE_LFPR_WDI": ["female labour force participation", "female labor force participation", "women labour force", "women labor force"],
+        "LITERACY_WDI": ["literacy", "adult literacy", "literacy rate"],
+        "STUNTING_U5": ["stunting", "child stunting"],
+        "WASTING_U5": ["wasting", "child wasting"],
+        "PM25_EXPOSURE": ["pm2.5", "pm 2.5", "air pollution", "particulate matter"],
+    }
+    indicators = db.scalars(select(Indicator)).all()
+    matched_codes = []
+    for ind in indicators:
+        candidates = aliases.get(ind.code, []) + [ind.name.lower(), ind.code.lower().replace("_", " ")]
+        if any(term in question for term in candidates if len(term) > 2):
+            matched_codes.append(ind.code)
+
+    domain_aliases = {
+        "Education": ["education", "educational", "schooling", "learning"],
+        "Health & nutrition": ["health", "nutrition", "healthcare", "medical"],
+        "Economy & income": ["economy", "economic", "income", "employment", "jobs", "labour", "labor"],
+        "Environment": ["environment", "pollution", "climate", "air quality"],
+        "Population": ["population", "demographic", "demographics"],
+    }
+    matched_domains = [
+        domain for domain, terms in domain_aliases.items()
+        if any(re.search(r"\b" + re.escape(term) + r"\b", question) for term in terms)
+    ]
+
+    # Broad composite questions need an explicit, published composite index.
+    broad_terms = ["overall", "overall performance", "development as a whole", "how is india doing", "progress of india"]
+    broad_query = any(term in question for term in broad_terms)
+    if not matched_codes and not matched_domains:
+        return {
+            "answer": "I couldn't identify a specific registered indicator or data domain in that question. IndiaMeter does not currently publish a single overall-performance or composite development score, so I won't substitute an unrelated indicator. Try asking about GDP, income, literacy, life expectancy, population, health, education or the environment.",
+            "evidence": [],
+            "grounding": "No unambiguous indicator intent",
+            "warning": "A broad national-performance question requires a defined composite index and methodology. No such published index is currently available in this dataset."
+        }
+
+    # Extract explicit year bounds. If only one year is present, constrain to it.
+    years = [int(y) for y in re.findall(r"\b(?:19|20)\d{2}\b", question)]
+    start_year = min(years) if len(years) >= 2 else (years[0] if years else None)
+    end_year = max(years) if len(years) >= 2 else (years[0] if years else None)
+
     stmt = select(Observation).where(Observation.status == "published")
-    if payload.geography_code: stmt = stmt.where(Observation.geography_code == payload.geography_code)
-    rows = db.scalars(stmt.order_by(Observation.period.desc()).limit(2000)).all()
+    if payload.geography_code:
+        stmt = stmt.where(Observation.geography_code == payload.geography_code)
+    if matched_codes:
+        stmt = stmt.where(Observation.indicator_code.in_(matched_codes))
+    rows = db.scalars(stmt.order_by(Observation.period.desc()).limit(5000)).all()
+
     ranked = []
     for obs in rows:
+        try:
+            year = int(obs.period[:4])
+        except (TypeError, ValueError):
+            year = None
+        if start_year is not None and (year is None or year < start_year or year > end_year):
+            continue
         ind = db.scalar(select(Indicator).where(Indicator.code == obs.indicator_code))
         geo = db.scalar(select(Geography).where(Geography.code == obs.geography_code))
-        searchable = f"{ind.name} {ind.domain} {ind.code} {geo.name} {geo.code} {obs.period}".lower()
-        score = sum(1 for term in terms if term in searchable)
-        if score: ranked.append((score, obs, ind, geo))
-    ranked.sort(key=lambda x:(-x[0],x[1].period), reverse=False)
-    matches = ranked[:8]
-    if not matches:
-        return {"answer":"I couldn't find a published observation matching that question in the current IndiaMeter dataset. This does not mean the indicator is zero or that no data exists. Try a registered indicator name, geography or reference period, or check the source registry.","evidence":[],"grounding":"No matching published observations"}
-    evidence=[]
-    for _,obs,ind,geo in matches:
-        src=db.scalar(select(Source).where(Source.code==obs.source_code))
-        evidence.append({"indicator":ind.name,"domain":ind.domain,"geography":geo.name,"geography_code":geo.code,"period":obs.period,"value":obs.value,"unit":ind.unit,"source":src.name,"publisher":src.publisher,"source_url":src.url,"caveats":obs.caveats})
-    first=evidence[0]
-    answer=f"IndiaMeter currently has a published observation for {first['indicator']} in {first['geography']}: {first['value']} {first['unit']} ({first['period']}). I found {len(evidence)} relevant evidence record(s). Review the source and caveats before drawing conclusions."
-    return {"answer":answer,"evidence":evidence,"grounding":"Retrieved from published IndiaMeter observations","warning":"This assistant retrieves matching records; it does not infer missing values or make causal claims."}
+        if matched_domains and not matched_codes and ind.domain not in matched_domains:
+            continue
+        ranked.append((obs, ind, geo))
+
+    if not ranked:
+        scope = f" between {start_year} and {end_year}" if start_year is not None and start_year != end_year else (f" in {start_year}" if start_year is not None else "")
+        return {
+            "answer": f"I found no published observations matching the requested indicator or domain{scope}. Missing records are not zero, and I won't substitute another indicator.",
+            "evidence": [],
+            "grounding": "No matching published observations",
+            "warning": "Try a narrower indicator, geography or period. The current national dataset does not support every year or domain."
+        }
+
+    # Sort by indicator, then newest year. Return a bounded, coherent evidence set.
+    ranked.sort(key=lambda x: (x[1].name, -(int(x[0].period[:4]) if x[0].period[:4].isdigit() else 0)))
+    matches = ranked[:50]
+    evidence = []
+    for obs, ind, geo in matches:
+        src = db.scalar(select(Source).where(Source.code == obs.source_code))
+        evidence.append({
+            "indicator": ind.name, "domain": ind.domain,
+            "geography": geo.name, "geography_code": geo.code,
+            "period": obs.period, "value": obs.value, "unit": ind.unit,
+            "source": src.name, "publisher": src.publisher, "source_url": src.url,
+            "caveats": obs.caveats
+        })
+
+    distinct_indicators = sorted({x["indicator"] for x in evidence})
+    if len(distinct_indicators) == 1:
+        answer = f"IndiaMeter found {len(evidence)} published observation(s) for {distinct_indicators[0]} matching your requested scope. Review the periods, source and caveats in the evidence records."
+    else:
+        answer = f"IndiaMeter found published observations across {len(distinct_indicators)} matching indicator(s): {', '.join(distinct_indicators)}. These indicators measure different dimensions and should not be combined into an overall score without a defined methodology."
+    if broad_query:
+        answer += " This is a set of separate indicators, not a single measure of India's overall performance."
+    return {
+        "answer": answer,
+        "evidence": evidence,
+        "grounding": "Retrieved from published IndiaMeter observations",
+        "warning": "Only matched indicators are shown. Missing years are not interpolated, and no causal or composite-performance claims are inferred."
+    }
 
 @app.get("/v1/maps/choropleth")
 def choropleth(indicator_code: str, level: str = "district", period: Optional[str] = None, db: Session = Depends(get_db)):
